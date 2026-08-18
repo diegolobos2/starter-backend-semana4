@@ -107,6 +107,16 @@ class SqlAlchemyHoldRepository:
         m = self._session.get(UserModel, user_id)
         return _user(m) if m else None
 
+    def holds_por_usuario_evento(
+        self, event_id: int, user_id: str
+    ) -> list[Hold]:
+        modelos = self._session.scalars(
+            select(HoldModel)
+            .where(HoldModel.event_id == event_id, HoldModel.user_id == user_id)
+            .order_by(HoldModel.id)
+        ).all()
+        return [_hold(m) for m in modelos]
+
     def listar_eventos(self) -> list[Event]:
         filas = self._session.execute(
             select(EventModel, RoomModel)

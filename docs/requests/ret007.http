@@ -1,0 +1,74 @@
+@baseUrl = http://localhost:8000
+
+### Health
+GET {{baseUrl}}/health
+
+
+### Usuarios disponibles
+GET {{baseUrl}}/users
+
+
+### Eventos disponibles
+GET {{baseUrl}}/events
+
+
+### Mapa inicial del evento
+GET {{baseUrl}}/events/1/seats
+
+
+### RET-007 — Usuario retiene tres butacas
+POST {{baseUrl}}/events/1/holds
+Content-Type: application/json
+
+{
+  "user_id": "user-1",
+  "seat_ids": [1, 2, 3]
+}
+
+
+### RET-007 — Con tres butacas solicita dos nuevas
+### Esperado: 409 USER_SEAT_LIMIT_EXCEEDED
+POST {{baseUrl}}/events/1/holds
+Content-Type: application/json
+
+{
+  "user_id": "user-1",
+  "seat_ids": [4, 5]
+}
+
+
+### RET-007 — Máximo exacto permitido
+### En una base limpia: usuario con tres solicita una cuarta
+POST {{baseUrl}}/events/1/holds
+Content-Type: application/json
+
+{
+  "user_id": "user-2",
+  "seat_ids": [11, 12, 13]
+}
+
+
+### Cuarta butaca
+### Esperado: 201
+POST {{baseUrl}}/events/1/holds
+Content-Type: application/json
+
+{
+  "user_id": "user-2",
+  "seat_ids": [14]
+}
+
+
+### RET-005 + RET-007 — Reintento idempotente
+### Las mismas butacas no deben contarse nuevamente
+POST {{baseUrl}}/events/1/holds
+Content-Type: application/json
+
+{
+  "user_id": "user-2",
+  "seat_ids": [11, 12, 13]
+}
+
+
+### Estado final del mapa
+GET {{baseUrl}}/events/1/seats

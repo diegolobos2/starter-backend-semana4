@@ -38,6 +38,10 @@ class RetencionNoLiberableError(Exception):
     """Se intentó liberar una retención ya confirmada."""
 
 
+class LimiteButacasUsuarioExcedidoError(Exception):
+    """Se intentó superar el límite de butacas por usuario y evento (RET-007)."""
+
+
 def esta_vencida(hold: Hold, ahora: datetime) -> bool:
     """
     RET-004. Una retención temporal está vencida cuando su plazo pasó.
@@ -144,4 +148,29 @@ def validar_liberacion(hold: Hold) -> None:
     if hold.status is HoldStatus.CONFIRMED:
         raise RetencionNoLiberableError(
             "La retención está confirmada y no puede liberarse."
+        )
+
+
+def validar_limite_butacas_usuario(
+    holds_del_usuario: list[Hold],
+    nuevas_seat_ids: set[int],
+    limite: int,
+    ahora: datetime,
+) -> None:
+    """
+    RET-007: un usuario no puede ocupar más de N butacas en un evento.
+
+    Para el cálculo se consideran las retenciones ocupantes existentes
+    (RET-002) y solo las butacas NUEVAS solicitadas. Las butacas propias
+    ya retenidas y vigentes no consumen cupo adicional (RET-005).
+    """
+    ocupantes_actuales = {
+        h.seat_id for h in holds_del_usuario if esta_vigente(h, ahora)
+    }
+
+    nuevas_reales = nuevas_seat_ids - ocupantes_actuales
+
+    if len(ocupantes_actuales) + len(nuevas_reales) > limite:
+        raise LimiteButacasUsuarioExcedidoError(
+            "El usuario no puede ocupar más de cuatro butacas en este evento."
         )

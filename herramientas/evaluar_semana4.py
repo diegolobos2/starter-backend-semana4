@@ -201,6 +201,23 @@ def ca_017_sincronia_criterios() -> None:
     registrar("CA-017", ok, detalle.strip())
 
 
+
+def ca_030_limite_cuatro_butacas() -> None:
+    """Verifica explícitamente el criterio de aceptación CA-030."""
+    proc = _correr(
+        sys.executable,
+        "-m",
+        "pytest",
+        "-q",
+        "tests/aceptacion/test_ca_030_limite_cuatro_butacas.py",
+    )
+    detalle = (
+        proc.stdout.strip().splitlines()[-1]
+        if proc.stdout
+        else ""
+    )
+    registrar("CA-030", proc.returncode == 0, detalle)
+
 def main() -> int:
     ctx_contexto()
     ca_004_suite()
@@ -211,6 +228,7 @@ def main() -> int:
     ca_007_sin_create_all()
     ca_013_diagrama()
     ca_017_sincronia_criterios()
+    ca_030_limite_cuatro_butacas()
 
     ancho = max(len(clave) for clave, _, _ in resultados)
     print("\nTablero — Semana 4\n" + "-" * (ancho + 30))

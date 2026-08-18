@@ -185,6 +185,12 @@ def crear_retenciones(
             "Una o más butacas ya no están disponibles.",
             seat_ids=sorted(set(body.seat_ids)),
         )
+    except use_cases.LimiteButacasUsuarioExcedidoError:
+        raise error(
+            409,
+            "USER_SEAT_LIMIT_EXCEEDED",
+            "El usuario no puede ocupar más de cuatro butacas en este evento.",
+        )
 
     return HoldsOut(holds=[HoldOut(**_hold_dict(h)) for h in holds])
 

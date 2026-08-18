@@ -63,6 +63,10 @@ class ButacasOcupadasError(Exception):
         self.seat_ids = seat_ids
 
 
+class LimiteButacasUsuarioExcedidoError(Exception):
+    pass
+
+
 def _ahora(ahora: datetime | None) -> datetime:
     """
     Instante de referencia, en UTC y sin zona.
@@ -164,6 +168,17 @@ def crear_retenciones(
     faltantes = [s for s in pedidas if s not in conocidas]
     if faltantes:
         raise ButacasNoEncontradasError(faltantes)
+
+    # RET-007: validar límite de butacas por usuario.
+    try:
+        holds_del_usuario = repo.holds_por_usuario_evento(event_id, user_id)
+        rules.validar_limite_butacas_usuario(
+            holds_del_usuario, set(pedidas), limite=4, ahora=momento
+        )
+    except rules.LimiteButacasUsuarioExcedidoError:
+        raise LimiteButacasUsuarioExcedidoError(
+            "Límite de butacas por usuario excedido (RET-007)."
+        )
 
     expires_at = momento + timedelta(minutes=ttl_minutos)
     resultado: list[Hold] = []
