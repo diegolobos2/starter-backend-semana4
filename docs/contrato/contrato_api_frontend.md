@@ -1,4 +1,4 @@
-# Contrato de la API — v2
+# Contrato de la API — v2.1
 
 Este documento es la única fuente normativa de lo que la API promete a quien la
 consume. El equipo de Frontend trabaja contra este contrato, no contra el
@@ -283,6 +283,7 @@ Todas las retenciones creadas en una misma petición comparten `expires_at`.
 - `404` (`EVENT_NOT_FOUND`, `USER_NOT_FOUND`, `SEATS_NOT_FOUND`): no existe el
   evento, el usuario, o alguna butaca de la lista. `SEATS_NOT_FOUND` incluye
   `seat_ids` con las que no existen.
+
 - `409` (`SEATS_UNAVAILABLE`): al menos una butaca ya está retenida o confirmada
   por **otro** usuario.
 
@@ -296,6 +297,41 @@ Todas las retenciones creadas en una misma petición comparten `expires_at`.
 }
 ```
 
+- `409` (`USER_SEAT_LIMIT_EXCEEDED`): la operación haría que el usuario supere
+  el máximo de cuatro butacas ocupantes en el mismo evento.
+
+```json
+{
+  "detail": {
+    "code": "USER_SEAT_LIMIT_EXCEEDED",
+    "message": "El usuario no puede ocupar más de cuatro butacas en este evento."
+  }
+}
+```
+
+Cuando se supera este límite, se rechaza la petición completa. No se crea
+ninguna de las nuevas retenciones solicitadas.
+
+Para calcular el límite se consideran ocupantes:
+
+- las retenciones `ACTIVE` vigentes, expuestas por la API como `HELD`;
+- las retenciones `CONFIRMED`.
+
+Las retenciones `EXPIRED` y `RELEASED` no consumen cupo.
+
+Las butacas que el mismo usuario ya tiene retenidas y vuelve a solicitar no
+consumen cupo adicional.
+
+Si el usuario tiene tres butacas ocupantes y solicita dos nuevas, la petición
+completa se rechaza porque el resultado sería de cinco butacas ocupantes. No se
+acepta solamente una de las dos butacas.
+
+Si el usuario vuelve a solicitar butacas que ya posee mediante retenciones
+vigentes, esas butacas no se contabilizan nuevamente para el límite.
+
+Liberar una retención hace que esa butaca deje de consumir cupo. Confirmar una
+retención no libera cupo porque la butaca continúa ocupada.
+
 - `422` (`INVALID_REQUEST`): el cuerpo no cumple la forma declarada.
 
 **Idempotencia.** Si una butaca del pedido ya tiene una retención vigente **del
@@ -303,6 +339,10 @@ mismo usuario**, no se crea una retención nueva ni se produce un conflicto: se
 devuelve la retención existente, con su `expires_at` original. Esto hace que un
 reintento del navegador —o un doble clic— sea inofensivo. Sin esta regla, el
 usuario recibiría `409` por butacas que ya son suyas.
+
+La idempotencia también se tiene en cuenta al aplicar
+`USER_SEAT_LIMIT_EXCEEDED`: una butaca propia ya retenida no se vuelve a contar
+como una nueva butaca ocupante.
 
 ---
 
@@ -375,7 +415,7 @@ este usuario— ya se cumple, y un reintento no debe parecer un error.
 
 ### 4.9. `GET /events/{event_id}/stream`
 
-Canal de eventos del servidor hacia el cliente (*Server-Sent Events*). Notifica
+Canal de eventos del servidor hacia el cliente (**Server-Sent Events**). Notifica
 cambios en el estado de las butacas de un evento sin que el Frontend tenga que
 volver a preguntar.
 
@@ -451,6 +491,7 @@ data: {"seats":[{...},{...}]}
 | `HOLD_NOT_FOUND` | 404 | — | La retención no existe. |
 | `HOLDS_NOT_FOUND` | 404 | `hold_ids` | Alguna retención no existe o es de otro usuario. |
 | `SEATS_UNAVAILABLE` | 409 | `seat_ids` | Butacas tomadas por otro usuario. |
+| `USER_SEAT_LIMIT_EXCEEDED` | 409 | — | El usuario alcanzaría más de cuatro butacas ocupantes en el evento. |
 | `HOLDS_NOT_CONFIRMABLE` | 409 | `hold_ids` | Retenciones vencidas, liberadas o ya confirmadas. |
 | `HOLD_NOT_RELEASABLE` | 409 | — | La retención está confirmada. |
 | `INVALID_REQUEST` | 422 | — | El cuerpo no cumple la forma declarada. |
@@ -458,6 +499,37 @@ data: {"seats":[{...},{...}]}
 
 Esta lista es cerrada. Un código que no esté acá no debe aparecer en una
 respuesta.
+
+### 5.1. Nota de cambios — v2.1
+
+La versión 2.1 incorpora un límite de cuatro butacas ocupantes por usuario y
+evento.
+
+El equipo de Frontend debe contemplar un nuevo resultado posible al ejecutar
+`POST /events/{event_id}/holds`:
+
+- HTTP `409`;
+- código estable `USER_SEAT_LIMIT_EXCEEDED`.
+
+El cliente puede conocer que el límite actual es cuatro para orientar la
+interfaz, pero debe tratar al Backend como autoridad final. No debe asumir que
+una selección es válida solamente por haber contado cuatro o menos butacas en
+pantalla.
+
+Una retención `HELD` vigente y una `CONFIRMED` consumen cupo. Las retenciones
+`RELEASED` y `EXPIRED` no lo consumen.
+
+Si el usuario ya tiene tres butacas ocupantes y solicita dos nuevas, la
+petición completa se rechaza. No existe aceptación parcial.
+
+Las butacas propias ya retenidas que vuelvan a aparecer en una solicitud no
+consumen cupo adicional.
+
+Liberar una retención recupera cupo. Confirmarla no recupera cupo porque la
+butaca continúa ocupada.
+
+No cambian las rutas, la forma de las solicitudes existentes ni los demás
+códigos de error de la versión 2.
 
 ---
 
@@ -511,6 +583,11 @@ butaca libre y una va a perder. **`SEATS_UNAVAILABLE` no es una falla del
 sistema ni un error del usuario.** El Frontend debe refrescar el mapa, avisar
 cuáles butacas se perdieron —vienen en `seat_ids`— y dejar seguir. Una pantalla
 de error genérica en ese caso es un defecto del Frontend.
+
+`USER_SEAT_LIMIT_EXCEEDED` también forma parte del flujo normal. Si el Backend
+responde ese código, el Frontend debe informar que el usuario alcanzaría el
+máximo de cuatro butacas ocupantes y mantener la selección sin asumir que una
+parte del lote fue aceptada.
 
 ### 6.3. La cuenta regresiva
 
@@ -604,6 +681,12 @@ anterior y no deberían quedar libradas a interpretación.
     dominio contra un puerto; que ese evento termine en SSE, en WebSocket o en
     ningún lado es decisión del adaptador. Application no conoce
     `text/event-stream`.
+
+11. **RET-007 se evalúa antes de crear nuevas retenciones.** Para un mismo
+    usuario y evento se cuentan las retenciones ocupantes existentes y solamente
+    las nuevas butacas solicitadas. Las retenciones propias vigentes incluidas
+    nuevamente en el pedido no se cuentan dos veces. Si el resultado supera
+    cuatro, se rechaza el lote completo.
 
 ---
 

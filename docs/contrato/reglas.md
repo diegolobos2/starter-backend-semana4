@@ -126,10 +126,38 @@ operación, con otras consecuencias, y está fuera de alcance.
 - **Se evalúa al:** liberar una retención.
 - **Estado funcional:** vigente.
 
+## RET-007 — Un usuario no puede ocupar más de cuatro butacas por evento
+
+Para un mismo evento, un usuario no puede mantener más de cuatro butacas
+ocupadas simultáneamente.
+
+Para calcular el límite se consideran ocupantes las retenciones que cumplen
+RET-002:
+
+- una retención `ACTIVE` que todavía no venció;
+- una retención `CONFIRMED`.
+
+Las retenciones `EXPIRED` y `RELEASED` no consumen cupo.
+
+Si una solicitud provoca que el usuario supere las cuatro butacas ocupantes,
+se rechaza el lote completo. No se realiza una aceptación parcial.
+
+Las butacas que el mismo usuario ya tiene retenidas y vuelve a solicitar no
+consumen cupo adicional, de acuerdo con RET-005.
+
+Al liberar una retención, la butaca deja de consumir cupo. Confirmar una
+retención no libera cupo, porque la butaca continúa ocupada.
+
+- **Se evalúa al:** crear una retención.
+- **Límite:** cuatro butacas ocupantes por usuario y evento.
+- **Protección elegida:** validación de la cantidad de retenciones ocupantes
+  antes de crear las nuevas.
+- **Riesgo principal:** solicitudes concurrentes del mismo usuario.
+- **Estado funcional:** vigente.
+
 ---
 
 ## Reglas todavía fuera de alcance
 
 - Márgenes de montaje y limpieza para una sala.
-- Capacidad máxima por usuario y evento.
 - Vencimiento en segundo plano: nadie ejecuta código cuando pasa el plazo.

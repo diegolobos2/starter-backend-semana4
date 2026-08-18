@@ -196,6 +196,68 @@ publicación, cuya resolución queda fuera de alcance.
 
 - **Comprobación:** revisión.
 
+---
+
+## Límite de butacas por usuario y evento
+
+### `CA-030` — Un usuario no supera cuatro butacas ocupantes en un evento
+
+La verificación de este criterio cubre las decisiones adoptadas para `RET-007`.
+
+#### Límite y operación todo o nada
+
+| | |
+|---|---|
+| Precondición | Un usuario tiene tres butacas ocupantes en un evento. |
+| Acción | `POST /events/{event_id}/holds` solicita dos butacas nuevas disponibles para el mismo usuario. |
+| Resultado | El código de respuesta es `409`. |
+| Resultado | El cuerpo contiene `code` igual a `USER_SEAT_LIMIT_EXCEEDED`. |
+| Resultado | Ninguna de las dos butacas nuevas queda retenida. |
+| Resultado | Las tres butacas que el usuario ya ocupaba permanecen ocupadas. |
+
+#### El máximo exacto está permitido
+
+| | |
+|---|---|
+| Precondición | Un usuario tiene tres butacas ocupantes en un evento. |
+| Acción | `POST /events/{event_id}/holds` solicita una butaca nueva disponible. |
+| Resultado | El código de respuesta es `201`. |
+| Resultado | El usuario queda con exactamente cuatro butacas ocupantes. |
+
+#### Reintentar butacas propias no consume cupo adicional
+
+| | |
+|---|---|
+| Precondición | Un usuario tiene tres retenciones `HELD` vigentes en un evento. |
+| Acción | El usuario vuelve a solicitar esas mismas tres butacas. |
+| Resultado | El código de respuesta es `201`. |
+| Resultado | No se produce `USER_SEAT_LIMIT_EXCEEDED`. |
+| Resultado | No se crean retenciones adicionales para esas butacas. |
+
+#### Liberar recupera cupo
+
+| | |
+|---|---|
+| Precondición | Un usuario tiene cuatro butacas ocupantes y una de ellas corresponde a una retención `HELD` vigente. |
+| Acción | Se libera esa retención con `DELETE /holds/{hold_id}` y luego se solicita una nueva butaca disponible. |
+| Resultado | La liberación responde `204`. |
+| Resultado | La nueva retención responde `201`. |
+| Resultado | El usuario vuelve a tener cuatro butacas ocupantes. |
+
+#### Confirmar no recupera cupo
+
+| | |
+|---|---|
+| Precondición | Un usuario tiene cuatro butacas ocupantes y confirma sus retenciones vigentes. |
+| Acción | El mismo usuario intenta retener una quinta butaca disponible en el mismo evento. |
+| Resultado | El código de respuesta es `409`. |
+| Resultado | El cuerpo contiene `code` igual a `USER_SEAT_LIMIT_EXCEEDED`. |
+
+- **Relacionado con:** `RET-002`, `RET-005`, `RET-006` y `RET-007`.
+- **Contrato:** `POST /events/{event_id}/holds`.
+- **Verificación derivada:** `tests/aceptacion/test_ca_030_limite_cuatro_butacas.py`.
+- **Límite conocido:** este criterio demuestra el comportamiento secuencial. No demuestra que dos solicitudes concurrentes del mismo usuario no puedan superar el límite.
+
 ### `CA-013` a `CA-016` — siguen vigentes
 
 Diagrama sincronizado, trazabilidad actualizada, documento propietario por
